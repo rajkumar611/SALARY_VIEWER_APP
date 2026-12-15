@@ -284,6 +284,10 @@ class LedgerEntryTile extends StatelessWidget {
                 Text('−${fmtMoney(e.debit)}',
                     style: TextStyle(fontWeight: FontWeight.w600, color: cs.error)),
               if (!isIn && !isOut) Text('-', style: TextStyle(color: cs.outline)),
+              Text('Bal ${fmtMoney(e.balance)}',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: e.balance < 0 ? cs.error : cs.onSurfaceVariant)),
             ]),
           ]),
         ),
@@ -333,6 +337,14 @@ Future<void> showLedgerEntry(BuildContext context, LedgerMonth m, LedgerEntry e)
                 color: e.debit == null ? null : cs.error, bold: e.debit != null),
             row('Credit (in)', fmtMoney(e.credit),
                 color: e.credit == null ? null : moneyInColor(ctx), bold: e.credit != null),
+            row('Carry forward', fmtMoney(e.balance),
+                color: e.balance < 0 ? cs.error : null, bold: true),
+            if (!e.balanceFromSheet)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, left: 4),
+                child: Text('Worked out by the app: not filled in the sheet.',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ),
             row('Remark', e.remark.isEmpty ? '-' : titleCase(e.remark)),
           ],
         ),
