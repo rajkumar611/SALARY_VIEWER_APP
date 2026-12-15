@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ledger.dart';
 import 'report.dart';
 
 class Settings {
@@ -16,6 +16,14 @@ class Settings {
 class LoadedReport {
   LoadedReport(this.report, this.fileName, this.updated, this.fromCache);
   final Report report;
+  final String fileName;
+  final DateTime? updated;
+  final bool fromCache;
+}
+
+class LoadedLedger {
+  LoadedLedger(this.ledger, this.fileName, this.updated, this.fromCache);
+  final Ledger ledger;
   final String fileName;
   final DateTime? updated;
   final bool fromCache;
@@ -58,10 +66,71 @@ class DataService {
   }
 
   Future<LoadedReport> fetch(Settings s) async {
+    final body = await _get(s, null);
+    final b64 = body['data'] as String;
+    final report = parseReport(base64Decode(b64));
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kData, b64);
+    await p.setString(_kName, body['name']?.toString() ?? '');
+    await p.setString(_kUpdated, body['updated']?.toString() ?? '');
+    return LoadedReport(
+      report,
+      body['name']?.toString() ?? '',
+      DateTime.tryParse(body['updated']?.toString() ?? ''),
+      false,
+    );
+  }
+
+  // ------------------------------------------------------------ Ledger
+
+  static const _kLedgerData = 'cached_ledger_xlsx_b64';
+  static const _kLedgerName = 'cached_ledger_name';
+  static const _kLedgerUpdated = 'cached_ledger_updated';
+
+  Future<LoadedLedger?> loadCachedLedger() async {
+    final p = await SharedPreferences.getInstance();
+    final b64 = p.getString(_kLedgerData);
+    if (b64 == null) return null;
+    try {
+      return LoadedLedger(
+        parseLedger(base64Decode(b64)),
+        p.getString(_kLedgerName) ?? '',
+        DateTime.tryParse(p.getString(_kLedgerUpdated) ?? ''),
+        true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Asks the script for the ledger file with `?file=ledger`.
+  Future<LoadedLedger> fetchLedger(Settings s) async {
+    final body = await _get(s, 'ledger');
+    if (body['file'] != 'ledger') {
+      // An older script ignores ?file=ledger and sends the salary file.
+      throw Exception('The Google script needs the update for the Ledger tab. '
+          'Paste the new script and deploy a new version.');
+    }
+    final b64 = body['data'] as String;
+    final ledger = parseLedger(base64Decode(b64));
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kLedgerData, b64);
+    await p.setString(_kLedgerName, body['name']?.toString() ?? '');
+    await p.setString(_kLedgerUpdated, body['updated']?.toString() ?? '');
+    return LoadedLedger(
+      ledger,
+      body['name']?.toString() ?? '',
+      DateTime.tryParse(body['updated']?.toString() ?? ''),
+      false,
+    );
+  }
+
+  Future<Map<String, dynamic>> _get(Settings s, String? file) async {
     final base = Uri.parse(s.url.trim());
     final uri = base.replace(queryParameters: {
       ...base.queryParameters,
       'key': s.key.trim(),
+      'file': ?file,
     });
     final res = await http.get(uri).timeout(const Duration(seconds: 60));
     if (res.statusCode != 200) {
@@ -76,18 +145,6 @@ class DataService {
           'is the Web app URL ending in /exec, deployed with access "Anyone".');
     }
     if (body['error'] != null) throw Exception(body['error'].toString());
-    final b64 = body['data'] as String;
-    final Uint8List bytes = base64Decode(b64);
-    final report = parseReport(bytes);
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_kData, b64);
-    await p.setString(_kName, body['name']?.toString() ?? '');
-    await p.setString(_kUpdated, body['updated']?.toString() ?? '');
-    return LoadedReport(
-      report,
-      body['name']?.toString() ?? '',
-      DateTime.tryParse(body['updated']?.toString() ?? ''),
-      false,
-    );
+    return body;
   }
 }

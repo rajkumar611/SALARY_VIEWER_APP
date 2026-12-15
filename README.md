@@ -1,7 +1,8 @@
-# Weekly Salary app
+# JJ Accounts app (Weekly Salary + Ledger)
 
-A **view-only** Android app (iPhone later) for the weekly salary report Excel file,
-`WEEKLY SAL REPORT 2026.xlsx`. You keep the file as `.xlsx` in Google Drive and keep
+A **view-only** Android app (iPhone later) for two Excel files: the weekly salary report,
+`WEEKLY SAL REPORT 2026.xlsx`, and the **LEDGER DETAILS** sheet of
+`JJ DAILY EXP, ATTENDANCE 2026.xlsx`. You keep the file as `.xlsx` in Google Drive and keep
 editing it in Excel as usual. The app reads it and **can never change it**.
 
 **What it shows**
@@ -11,6 +12,11 @@ editing it in Excel as usual. The app reads it and **can never change it**.
   earned, taken and **balance**. Negative balances are red. Tap a worker to see every
   column of their row.
 - **Workers tab:** every worker across the year. Tap one to see all their weeks and totals.
+- **Ledger tab:** one month of the LEDGER DETAILS sheet at a time (the latest opens first).
+  At the top: locker balance, money in (credit) and money out (debit). Below: every entry,
+  newest first, grouped by date, green for money in and red for money out, with who
+  handled it. Tap an entry to see its full row. Dates that Excel saved with day and month
+  swapped are shown correctly.
 - If the Excel TOTAL row doesn't match the sum of the workers, the app shows a warning.
 - It works offline with the last copy it downloaded. Pull down to refresh.
 
@@ -21,7 +27,8 @@ Excel .xlsx in Google Drive  -->  small Google script in YOUR account  -->  app
                                   (read-only Drive access, needs your secret key)
 ```
 
-The script is in [`apps_script/Code.gs`](apps_script/Code.gs). It runs under your
+The script is in [`apps_script/Code.gs`](apps_script/Code.gs). It serves the salary file by
+default and the ledger file when the app adds `?file=ledger`. It runs under your
 Google account with **read-only** Drive permission and only answers when it gets your
 secret key.
 
@@ -34,7 +41,8 @@ secret key.
    [`apps_script/Code.gs`](apps_script/Code.gs).
 3. **FILE_ID:** in Google Drive, right-click the Excel file and choose **Share > Copy link**.
    The link looks like `https://drive.google.com/file/d/1AbC...xyz/view`. Copy the part
-   between `/d/` and `/view` and paste it in place of `PASTE_FILE_ID_HERE`.
+   between `/d/` and `/view` and paste it in place of `PASTE_FILE_ID_HERE`. Do the same for
+   `JJ DAILY EXP, ATTENDANCE 2026.xlsx` and paste its ID in place of `PASTE_LEDGER_FILE_ID_HERE`.
 4. **SECRET_KEY:** replace `PASTE_YOUR_SECRET_KEY_HERE` with your own key of 20 or more
    letters and numbers, for example `JJ1salary2026viewKeyQ7`. Don't reuse a password.
 5. Click **Save**. Choose `testSetup` in the function menu and click **Run**. Google asks

@@ -14,7 +14,8 @@ class XlsxSheet {
   final List<List<Object?>> rows;
 }
 
-List<XlsxSheet> readXlsx(Uint8List bytes) {
+/// [only], if given, picks which sheets to read by name (others are skipped).
+List<XlsxSheet> readXlsx(Uint8List bytes, {bool Function(String name)? only}) {
   final archive = ZipDecoder().decodeBytes(bytes);
 
   String? readText(String path) {
@@ -56,6 +57,7 @@ List<XlsxSheet> readXlsx(Uint8List bytes) {
   final result = <XlsxSheet>[];
   for (final s in wb.findAllElements('sheet')) {
     final name = s.getAttribute('name') ?? '';
+    if (only != null && !only(name)) continue;
     final rid = s.attributes
         .firstWhere((a) => a.name.local == 'id' && a.name.prefix == 'r')
         .value;
