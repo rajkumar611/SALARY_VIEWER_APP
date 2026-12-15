@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data_service.dart';
+import 'ledger_screen.dart';
 import 'screens.dart';
 
 void main() => runApp(const SalaryApp());
@@ -12,7 +13,7 @@ class SalaryApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const seed = Color(0xFF00796B);
     return MaterialApp(
-      title: 'Weekly Salary',
+      title: 'JJ Accounts',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
       darkTheme: ThemeData(
@@ -36,6 +37,10 @@ class _HomePageState extends State<HomePage> {
   bool _loading = true;
   int _tab = 0;
   int? _weekIndex;
+  LoadedLedger? _ledger;
+  String? _ledgerError;
+  bool _ledgerLoading = true;
+  int? _monthIndex;
 
   @override
   void initState() {
@@ -46,10 +51,15 @@ class _HomePageState extends State<HomePage> {
   Future<void> _start() async {
     final cached = await _service.loadCached();
     if (cached != null && mounted) setState(() => _data = cached);
+    final cachedLedger = await _service.loadCachedLedger();
+    if (cachedLedger != null && mounted) setState(() => _ledger = cachedLedger);
     final s = await _service.loadSettings();
     if (!s.isComplete) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _ledgerLoading = false;
+      });
       await _openSettings();
       return;
     }
@@ -66,6 +76,10 @@ class _HomePageState extends State<HomePage> {
       _loading = true;
       _error = null;
     });
+    await Future.wait([_refreshSalary(s), _refreshLedger(s)]);
+  }
+
+  Future<void> _refreshSalary(Settings s) async {
     try {
       final d = await _service.fetch(s);
       if (!mounted) return;
@@ -84,6 +98,29 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _refreshLedger(Settings s) async {
+    setState(() {
+      _ledgerLoading = true;
+      _ledgerError = null;
+    });
+    try {
+      final d = await _service.fetchLedger(s);
+      if (!mounted) return;
+      setState(() {
+        final keepLatest = _monthIndex == null ||
+            _ledger == null ||
+            _monthIndex == _ledger!.ledger.months.length - 1;
+        _ledger = d;
+        if (keepLatest || _monthIndex! >= d.ledger.months.length) _monthIndex = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _ledgerError = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _ledgerLoading = false);
+    }
+  }
+
   Future<void> _openSettings() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => SettingsPage(service: _service)),
@@ -94,8 +131,31 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final ledger = _ledger;
+    final onLedger = _tab == 2;
+    final hasAny = data != null || ledger != null;
     Widget body;
-    if (data == null) {
+    if (onLedger) {
+      if (ledger == null) {
+        body = _ledgerLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _EmptyState(
+                error: _ledgerError ?? 'No ledger data yet.',
+                onSettings: _openSettings,
+                onRetry: _refresh);
+      } else if (ledger.ledger.months.isEmpty) {
+        body = const Center(child: Text('No months found in the LEDGER DETAILS sheet.'));
+      } else {
+        final months = ledger.ledger.months;
+        final idx = (_monthIndex ?? months.length - 1).clamp(0, months.length - 1);
+        body = LedgerView(
+          ledger: ledger.ledger,
+          index: idx,
+          onIndex: (i) => setState(() => _monthIndex = i),
+          onRefresh: _refresh,
+        );
+      }
+    } else if (data == null) {
       body = _loading
           ? const Center(child: CircularProgressIndicator())
           : _EmptyState(error: _error, onSettings: _openSettings, onRetry: _refresh);
@@ -116,9 +176,9 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Weekly Salary'),
+        title: Text(onLedger ? 'Ledger' : 'Weekly Salary'),
         actions: [
-          if (_loading && data != null)
+          if ((_loading || _ledgerLoading) && hasAny)
             const Padding(
               padding: EdgeInsets.all(16),
               child: SizedBox(
@@ -132,21 +192,19 @@ class _HomePageState extends State<HomePage> {
               onPressed: _openSettings,
               icon: const Icon(Icons.settings_outlined)),
         ],
-        bottom: data == null
+        bottom: (onLedger ? ledger == null : data == null)
             ? null
             : PreferredSize(
                 preferredSize: const Size.fromHeight(22),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
-                    _error != null
-                        ? 'Offline copy · ${_error!}'
-                        : 'Updated ${_when(data.updated)}${data.fromCache && !_loading ? ' · offline copy' : ''}',
+                    _statusLine(onLedger),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
-                      color: _error != null
+                      color: (onLedger ? _ledgerError : _error) != null
                           ? Theme.of(context).colorScheme.error
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -155,7 +213,7 @@ class _HomePageState extends State<HomePage> {
               ),
       ),
       body: body,
-      bottomNavigationBar: data == null
+      bottomNavigationBar: !hasAny
           ? null
           : NavigationBar(
               selectedIndex: _tab,
@@ -169,9 +227,22 @@ class _HomePageState extends State<HomePage> {
                     icon: Icon(Icons.people_outline),
                     selectedIcon: Icon(Icons.people),
                     label: 'Workers'),
+                NavigationDestination(
+                    icon: Icon(Icons.account_balance_wallet_outlined),
+                    selectedIcon: Icon(Icons.account_balance_wallet),
+                    label: 'Ledger'),
               ],
             ),
     );
+  }
+
+  String _statusLine(bool onLedger) {
+    final error = onLedger ? _ledgerError : _error;
+    if (error != null) return 'Offline copy · $error';
+    final updated = onLedger ? _ledger?.updated : _data?.updated;
+    final fromCache = onLedger ? _ledger?.fromCache ?? false : _data?.fromCache ?? false;
+    final loading = onLedger ? _ledgerLoading : _loading;
+    return 'Updated ${_when(updated)}${fromCache && !loading ? ' · offline copy' : ''}';
   }
 
   String _when(DateTime? d) {
