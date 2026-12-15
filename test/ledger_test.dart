@@ -37,6 +37,22 @@ void main() {
     expect(m.moneyOut, 200000);
     expect(m.balance, 849500);
     expect(m.entries[2].remark, 'SALMA');
+    expect(m.entries.map((e) => e.balance), [714500, 514500, 849500]);
+    expect(m.entries.every((e) => !e.balanceFromSheet), true);
+  });
+
+  test('uses CARRY FORWARD when filled, works it out when empty', () {
+    final sheet = XlsxSheet('LEDGER DETAILS', [
+      ['S.NO', 'DATE', 'DAY', 'DESCRIPTION', 'DEBIT', 'CREDIT', 'CARRY FORWARD', 'REMARK'],
+      ['OCT'],
+      [1, '01-10-2026', 'THURSDAY', 'JJ OFFICE', null, 247900, 247900, 'DILSHAD'],
+      [2, '01-10-2026', 'THURSDAY', 'OFFICE EXP', 27900, null, 220000, 'DILSHAD'],
+      [3, '02-10-2026', 'FRIDAY', 'CITY', null, 50000, null, 'JJ'],
+    ]);
+    final m = parseLedgerSheet(sheet).months.single;
+    expect(m.entries.map((e) => e.balance), [247900, 220000, 270000]);
+    expect(m.entries.map((e) => e.balanceFromSheet), [true, true, false]);
+    expect(m.entries.last.remark, 'JJ');
   });
 
   test('parses the real file', () {
@@ -69,5 +85,12 @@ void main() {
     // ignore: avoid_print
     print('unreadable $unreadable, outside month $wrongMonth, day mismatch $wrongDay');
     expect(l.months.last.lockerBalance, 65000);
+    for (final m in l.months) {
+      // The last running balance must equal the sheet's locker balance.
+      expect(m.entries.last.balance, m.lockerBalance, reason: m.label);
+    }
+    final oct = l.months.last;
+    final city = oct.entries.firstWhere((e) => e.description == 'CITY');
+    if (city.balanceFromSheet) expect(city.balance, 250000);
   });
 }

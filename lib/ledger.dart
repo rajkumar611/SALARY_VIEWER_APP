@@ -17,6 +17,7 @@ class LedgerEntry {
     required this.debit,
     required this.credit,
     required this.remark,
+    this.carryForward,
   });
 
   final Object? sno;
@@ -37,6 +38,16 @@ class LedgerEntry {
 
   /// Who handled it (DILSHAD, SALMA, JJ, ...).
   final String remark;
+
+  /// The CARRY FORWARD cell from the sheet, if filled in.
+  final num? carryForward;
+
+  /// Balance after this entry: [carryForward] when the sheet has it, else
+  /// worked out from the line above (previous balance + credit - debit).
+  num balance = 0;
+
+  /// True when [balance] came from the sheet's CARRY FORWARD column.
+  bool get balanceFromSheet => carryForward != null;
 }
 
 /// One month block of the sheet.
@@ -150,6 +161,7 @@ Ledger parseLedgerSheet(XlsxSheet sheet) {
     final cDebit = col('DEBIT');
     final cCredit = col('CREDIT');
     final cRemark = col('REMARK');
+    final cCarry = col('CARRY FORWARD');
 
     // Month name: the text row right under the header, else the row above.
     String name = '';
@@ -203,6 +215,7 @@ Ledger parseLedgerSheet(XlsxSheet sheet) {
           debit: debit,
           credit: credit,
           remark: cell(row, cRemark),
+          carryForward: asNum(at(row, cCarry)),
         ));
         continue;
       }
@@ -213,6 +226,11 @@ Ledger parseLedgerSheet(XlsxSheet sheet) {
     }
 
     if (entries.isEmpty && month == null) continue;
+    num running = 0;
+    for (final e in entries) {
+      running = e.carryForward ?? running + (e.credit ?? 0) - (e.debit ?? 0);
+      e.balance = running;
+    }
     months.add(LedgerMonth(
       name: name.isEmpty ? 'Month ${months.length + 1}' : name,
       month: month,
