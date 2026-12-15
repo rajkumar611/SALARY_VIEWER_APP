@@ -1,4 +1,4 @@
-# JJ Accounts app (Weekly Salary + Ledger)
+# JJ app (Weekly Salary + Ledger)
 
 A **view-only** Android app (iPhone later) for two Excel files: the weekly salary report,
 `WEEKLY SAL REPORT 2026.xlsx`, and the **LEDGER DETAILS** sheet of
