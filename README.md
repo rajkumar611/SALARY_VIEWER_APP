@@ -59,7 +59,7 @@ secret key.
 ### 2. Install the app on your Android phone
 1. On the phone, open
    <https://github.com/rajkumar611/SALARY_VIEWER_APP/releases/latest> (sign in to GitHub),
-   and tap the `WeeklySalary-N.apk` file to download it.
+   and tap the `JJ-N.apk` file to download it.
 2. Open the downloaded file. If Android asks, allow **Install unknown apps** for your
    browser, then tap **Install**.
 3. Open **Weekly Salary**, paste the **Web app URL** and your **secret key**, and tap
