@@ -13,7 +13,7 @@ class SalaryApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const seed = Color(0xFF00796B);
     return MaterialApp(
-      title: 'JJ Accounts',
+      title: 'JJ',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
       darkTheme: ThemeData(
