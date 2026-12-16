@@ -1,57 +1,69 @@
-# JJ app (Weekly Salary + Ledger)
+# JJ Global
 
-A **view-only** Android app (iPhone later) for two Excel files: the weekly salary report,
-`WEEKLY SAL REPORT 2026.xlsx`, and the **LEDGER DETAILS** sheet of
-`JJ DAILY EXP, ATTENDANCE 2026.xlsx`. You keep the file as `.xlsx` in Google Drive and keep
-editing it in Excel as usual. The app reads it and **can never change it**.
+A **view-only** Android app (iPhone later) that brings the JJ Excel files in Google Drive
+together in one place. You keep the files as `.xlsx` in Drive and keep editing them in Excel
+as usual. The app reads them and **can never change them**.
 
-**What it shows**
-- **Weeks tab:** pick any week (the latest opens first, use the arrows or tap the date).
-  You see the total salary, workers present, amount earned and advance plus daily taken,
-  then one card per worker (grouped by Tray, Pouch and Wood section) with rate, days,
-  earned, taken and **balance**. Negative balances are red. Tap a worker to see every
-  column of their row.
-- **Workers tab:** every worker across the year. Tap one to see all their weeks and totals.
-- **Ledger tab:** one month of the LEDGER DETAILS sheet at a time (the latest opens first).
-  At the top: locker balance, money in (credit) and money out (debit). Below: every entry,
-  newest first, grouped by date, green for money in and red for money out, with who
-  handled it. Tap an entry to see its full row. Dates that Excel saved with day and month
-  swapped are shown correctly.
-- If the Excel TOTAL row doesn't match the sum of the workers, the app shows a warning.
+It reads the year folder (`2026`) and its four sub folders:
+
+| Folder | What the app reads |
+|---|---|
+| `SALES` | one Excel file per month (`NOVEMBER.xlsx`, ...): the Sales Register |
+| `PURCHASE` | one Excel file per month: the purchase details |
+| `PRODUCT` | one Excel file per month: the Product Report |
+| `EXPENSE` | only `JJ DAILY EXP, ATTENDANCE 2026.xlsx`, sheet **LEDGER DETAILS** |
+
+A new month appears in the app as soon as its file is uploaded to the folder. The month
+comes from the file name (`DECEMBER.xlsx`), so keep naming files by month.
+
+**What it shows** (pick the month at the top; every tab follows it)
+- **Home:** one card per folder for the month: sales and purchase totals with GST, product
+  lines and top category, and the locker balance with money in and out. A bar compares
+  sales with purchases. Tap a card to open its tab.
+- **Sales:** total with GST, taxable value, GST and quantity. Invoices newest first, grouped by
+  date, searchable by customer, invoice or ref no. The **Customers** view ranks customer
+  codes (GRT, VBC, ...) by amount; tap one to see its invoices. Tap an invoice for every column.
+- **Purchase:** total, sub total and GST, bills by date, and the **Suppliers** view. Bills where
+  sub total + GST is not the total are marked **Check**, and so are dates Excel can't read.
+- **Product:** amount sold and quantity, products grouped by category (biggest first); tap a
+  category to open it, or search by product, size or category.
+- **Expense:** the LEDGER DETAILS month: locker balance, money in and out, every entry with
+  its running balance.
+- If an Excel Total row doesn't match the rows above it, the app shows a warning.
 - It works offline with the last copy it downloaded. Pull down to refresh.
 
-## How it gets the file (Google Drive, read-only)
+## How it gets the files (Google Drive, read-only)
 
 ```
-Excel .xlsx in Google Drive  -->  small Google script in YOUR account  -->  app
-                                  (read-only Drive access, needs your secret key)
+Excel files in Google Drive  -->  small Google script in YOUR account  -->  app
+(2026 folder)                     (read-only Drive access, needs your secret key)
 ```
 
-The script is in [`apps_script/Code.gs`](apps_script/Code.gs). It serves the salary file by
-default and the ledger file when the app adds `?file=ledger`. It runs under your
-Google account with **read-only** Drive permission and only answers when it gets your
-secret key.
+The script is in [`apps_script/Code.gs`](apps_script/Code.gs). The app asks it for
+`?section=sales`, `purchase` and `product` (all month files of that folder) and
+`?file=ledger`. It runs under your Google account with **read-only** Drive permission and only
+answers when it gets your secret key.
 
 ## One-time setup (about 10 minutes)
 
-### 1. Create the Google script
+### 1. Create or update the Google script
 1. On a computer, open <https://script.google.com> while signed in to the Google account
-   that has the Excel file. Click **New project** and name it `Weekly Salary link`.
+   that has the `2026` folder. Open your existing project (or click **New project**).
 2. Delete what's in `Code.gs` and paste in everything from
    [`apps_script/Code.gs`](apps_script/Code.gs).
-3. **FILE_ID:** in Google Drive, right-click the Excel file and choose **Share > Copy link**.
-   The link looks like `https://drive.google.com/file/d/1AbC...xyz/view`. Copy the part
-   between `/d/` and `/view` and paste it in place of `PASTE_FILE_ID_HERE`. Do the same for
-   `JJ DAILY EXP, ATTENDANCE 2026.xlsx` and paste its ID in place of `PASTE_LEDGER_FILE_ID_HERE`.
-4. **SECRET_KEY:** replace `PASTE_YOUR_SECRET_KEY_HERE` with your own key of 20 or more
-   letters and numbers, for example `JJ1salary2026viewKeyQ7`. Don't reuse a password.
-5. Click **Save**. Choose `testSetup` in the function menu and click **Run**. Google asks
-   for permission: choose your account, then **Advanced > Go to Weekly Salary link >
-   Allow**. (Google shows this warning for every personal script.) The log should say
-   `OK: found "WEEKLY SAL REPORT 2026.xlsx"`.
-6. Click **Deploy > New deployment**. Click the gear and pick **Web app**. Set
-   **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
-   Copy the **Web app URL** (it ends in `/exec`).
+3. **ROOT_FOLDER_ID:** open the `2026` folder in Google Drive. Copy the last part of the
+   address (after `/folders/`) and paste it in place of `PASTE_ROOT_FOLDER_ID_HERE`.
+4. **SECRET_KEY:** replace `PASTE_YOUR_SECRET_KEY_HERE` with your key of 20 or more letters
+   and numbers (keep the one you already use, if you have one).
+5. Click **Save**. Choose `testSetup` in the function menu and click **Run**. If Google asks
+   for permission: choose your account, then **Advanced > Go to (project name) > Allow**.
+   The log should list the Excel files it found in each folder.
+6. Publish it:
+   - **Already deployed before?** Click **Deploy > Manage deployments**, click the pencil,
+     set **Version: New version**, then **Deploy**. The link stays the same.
+   - **First time?** Click **Deploy > New deployment**, click the gear, pick **Web app**, set
+     **Execute as: Me** and **Who has access: Anyone**, click **Deploy** and copy the
+     **Web app URL** (it ends in `/exec`).
 
 > "Anyone" only means the app can reach the link without a Google sign-in. Without your
 > secret key the link returns nothing.
@@ -59,10 +71,10 @@ secret key.
 ### 2. Install the app on your Android phone
 1. On the phone, open
    <https://github.com/rajkumar611/SALARY_VIEWER_APP/releases/latest> (sign in to GitHub),
-   and tap the `JJ-N.apk` file to download it.
+   and tap the `JJ-Global-N.apk` file to download it.
 2. Open the downloaded file. If Android asks, allow **Install unknown apps** for your
    browser, then tap **Install**.
-3. Open **Weekly Salary**, paste the **Web app URL** and your **secret key**, and tap
+3. Open **JJ Global**. If it asks, paste the **Web app URL** and your **secret key**, and tap
    **Save and connect**.
 
 ### Updating the app
@@ -84,17 +96,18 @@ Until you add your own key, each build uses a temporary key, so to update you mu
 4. Re-run the build in the **Actions** tab, then uninstall the old app once and install the
    new APK. After that, every update installs straight over the old app.
 
-### If you move or replace the Excel file
-If the file gets a new Drive link (for example, you upload a new copy instead of updating
-the old one), put the new ID in `FILE_ID`. Then go to **Deploy > Manage deployments > Edit
-> Version: New version > Deploy**. The URL stays the same. For next year's file, do the
-same with the 2027 file's ID.
+### Next year
+Make a `2027` folder with the same four sub folders, put its ID in `ROOT_FOLDER_ID`, and
+deploy a new version (**Deploy > Manage deployments > Edit > Version: New version**).
 
 ## For developers
 
-Flutter app: `lib/xlsx_reader.dart` (a small read-only .xlsx parser),
-`lib/report.dart` (turns weekly sheets into weeks, sections and workers),
-`lib/screens.dart` (the UI).
-Test against a real file: `XLSX=/path/to/file.xlsx flutter test`.
+Flutter app. `lib/xlsx_reader.dart` is a small read-only .xlsx parser;
+`lib/registers.dart` reads the Sales, Purchase and Product files (columns found by header
+text); `lib/ledger.dart` reads LEDGER DETAILS; `lib/main.dart` holds the month picker and tabs,
+with one `*_screen.dart` per tab.
+Test against the real files:
+`SALES_XLSX=... PURCHASE_XLSX=... PRODUCT_XLSX=... LEDGER_XLSX=... flutter test`
+(add `SHOTS=<flutter root> ... --update-goldens` to write screenshots to `test/shots/`).
 iPhone: the same code builds for iOS with `flutter build ipa` on a Mac with an Apple
 Developer account.

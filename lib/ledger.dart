@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'report.dart' show asNum;
+import 'format.dart';
 import 'xlsx_reader.dart';
 
 /// The sheet we read from "JJ DAILY EXP, ATTENDANCE 2026.xlsx".
@@ -84,12 +84,20 @@ class LedgerMonth {
   num get moneyOut => totalDebit ?? sumDebit;
   num get balance => lockerBalance ?? (moneyIn - moneyOut);
 
+  /// The month and year, or null if the block has no month name or dates.
+  YearMonth? get yearMonth {
+    final m = month;
+    final years = entries.map((e) => e.date?.year).whereType<int>().toList();
+    if (m == null || years.isEmpty) return null;
+    return YearMonth(_mostCommon(years), m);
+  }
+
   /// Full month name with year, e.g. "October 2026".
   String get label {
     final m = month;
     final years = entries.map((e) => e.date?.year).whereType<int>().toList();
     final year = years.isEmpty ? null : _mostCommon(years);
-    final base = m == null ? name : _monthNames[m - 1];
+    final base = m == null ? name : monthNames[m - 1];
     return year == null ? base : '$base $year';
   }
 }
@@ -99,21 +107,6 @@ class Ledger {
 
   /// In sheet order (oldest first).
   final List<LedgerMonth> months;
-}
-
-const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-/// "JANUARY", "Jan", "SEPT", "Sep." -> 1..12, else null.
-int? monthFromName(String s) {
-  final t = s.trim().toUpperCase().replaceAll('.', '');
-  if (t.length < 3) return null;
-  for (var i = 0; i < 12; i++) {
-    if (_monthNames[i].toUpperCase().startsWith(t)) return i + 1;
-  }
-  return null;
 }
 
 Ledger parseLedger(Uint8List bytes) {
@@ -287,11 +280,6 @@ const _weekdays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATU
     pick = byDay.first;
   }
   return (pick, fmtDate(pick));
-}
-
-String fmtDate(DateTime d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(d.day)}/${two(d.month)}/${d.year}';
 }
 
 T _mostCommon<T>(List<T> xs) {

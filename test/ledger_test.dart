@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salary_viewer/format.dart';
 import 'package:salary_viewer/ledger.dart';
 import 'package:salary_viewer/xlsx_reader.dart';
 
@@ -59,7 +60,9 @@ void main() {
     final path = Platform.environment['LEDGER_XLSX'];
     if (path == null) return;
     final l = parseLedger(File(path).readAsBytesSync());
-    expect(l.months.map((m) => m.month), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    // One block per month from January, in order (more get added each month).
+    expect(l.months.map((m) => m.month).take(10), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(l.months.map((m) => m.yearMonth?.year).toSet(), {2026});
     var unreadable = 0, wrongMonth = 0, wrongDay = 0;
     const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
     for (final m in l.months) {
@@ -84,12 +87,12 @@ void main() {
     }
     // ignore: avoid_print
     print('unreadable $unreadable, outside month $wrongMonth, day mismatch $wrongDay');
-    expect(l.months.last.lockerBalance, 65000);
+    expect(l.months[9].lockerBalance, 65000);
     for (final m in l.months) {
       // The last running balance must equal the sheet's locker balance.
       expect(m.entries.last.balance, m.lockerBalance, reason: m.label);
     }
-    final oct = l.months.last;
+    final oct = l.months[9];
     final city = oct.entries.firstWhere((e) => e.description == 'CITY');
     if (city.balanceFromSheet) expect(city.balance, 250000);
   });
