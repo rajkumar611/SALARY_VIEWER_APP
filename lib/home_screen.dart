@@ -126,7 +126,7 @@ class HomeView extends StatelessWidget {
         final x = data.ledgerFor(m);
         if (x != null) {
           amount = x.balance;
-          caption = 'locker balance';
+          caption = 'carry forward';
           lines.add('In ${fmtMoney(x.moneyIn)}');
           lines.add('Out ${fmtMoney(x.moneyOut)}');
         }

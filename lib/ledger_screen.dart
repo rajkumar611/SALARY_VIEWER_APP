@@ -49,8 +49,8 @@ class _LedgerViewState extends State<LedgerView> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Locker balance', style: TextStyle(color: cs.onPrimaryContainer)),
-              Text(plural(m.entries.length, 'entry', 'entries'),
+              Text('Carry forward', style: TextStyle(color: cs.onPrimaryContainer)),
+              Text('locker balance · ${plural(m.entries.length, 'entry', 'entries')}',
                   style: TextStyle(
                       fontSize: 12, color: cs.onPrimaryContainer.withValues(alpha: 0.75))),
             ]),
@@ -225,7 +225,7 @@ class LedgerEntryTile extends StatelessWidget {
                 Text('−${fmtMoney(e.debit)}',
                     style: TextStyle(fontWeight: FontWeight.w600, color: cs.error)),
               if (!isIn && !isOut) Text('-', style: TextStyle(color: cs.outline)),
-              Text('Bal ${fmtMoney(e.balance)}',
+              Text('Carry fwd ${fmtMoney(e.balance)}',
                   style: TextStyle(
                       fontSize: 12,
                       color: e.balance < 0 ? cs.error : cs.onSurfaceVariant)),

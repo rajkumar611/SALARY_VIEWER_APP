@@ -259,5 +259,10 @@ void main() {
     await tester.tap(find.textContaining('the latest'));
     await tester.pumpAndSettle();
     await shot('monthly_december_2025');
+    await tester.pumpWidget(app(d, Section.ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('the latest'));
+    await tester.pumpAndSettle();
+    await shot('ledger_october');
   });
 }
