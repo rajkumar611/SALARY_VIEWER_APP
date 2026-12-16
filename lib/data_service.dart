@@ -53,7 +53,7 @@ class DataService {
 
   Future<Settings> loadSettings() async {
     final p = await SharedPreferences.getInstance();
-    for (final k in _oldKeys) {
+    for (final k in [..._oldKeys, ...p.getKeys().where((k) => k.startsWith('cached_folder_'))]) {
       if (p.containsKey(k)) await p.remove(k);
     }
     return Settings(p.getString(_kUrl) ?? '', p.getString(_kKey) ?? '');
@@ -65,11 +65,19 @@ class DataService {
     await p.setString(_kKey, s.key.trim());
   }
 
-  static String _kFolder(String folder) => 'cached_folder_$folder';
+  static String _kFolder(String company, String folder) => 'cached_$company/$folder';
+  static const _kCompany = 'company';
 
-  Future<LoadedFolder?> loadCachedFolder(String folder) async {
+  /// The company picked last time, by its Drive folder name.
+  Future<String?> loadCompany() async =>
+      (await SharedPreferences.getInstance()).getString(_kCompany);
+
+  Future<void> saveCompany(String company) async =>
+      (await SharedPreferences.getInstance()).setString(_kCompany, company);
+
+  Future<LoadedFolder?> loadCachedFolder(String company, String folder) async {
     final p = await SharedPreferences.getInstance();
-    final json = p.getString(_kFolder(folder));
+    final json = p.getString(_kFolder(company, folder));
     if (json == null) return null;
     try {
       return _parse(jsonDecode(json) as Map<String, dynamic>, true);
@@ -78,17 +86,19 @@ class DataService {
     }
   }
 
-  /// Asks the script for every Excel file in one folder: `?folder=SALES`.
-  Future<LoadedFolder> fetchFolder(Settings s, String folder) async {
-    final body = await _get(s, {'folder': folder});
-    if (body['folder'] != folder) {
+  /// Asks the script for every Excel file in one company's folder:
+  /// `?company=JJ ENTERPRISES&folder=SALES`. A folder that isn't in Drive yet
+  /// comes back with no files.
+  Future<LoadedFolder> fetchFolder(Settings s, String company, String folder) async {
+    final body = await _get(s, {'company': company, 'folder': folder});
+    if (body['folder'] != folder || body['company'] != company) {
       throw Exception('The Google script needs the JJ Global update. '
           'Paste the new script and deploy a new version.');
     }
     final loaded = _parse(body, false);
     final p = await SharedPreferences.getInstance();
     try {
-      await p.setString(_kFolder(folder), jsonEncode(body));
+      await p.setString(_kFolder(company, folder), jsonEncode(body));
     } catch (_) {
       // Phone storage full (web browsers allow ~5 MB): still show the data.
     }

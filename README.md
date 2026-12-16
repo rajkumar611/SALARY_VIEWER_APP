@@ -4,8 +4,10 @@ A **view-only** app for Android and iPhone that brings the JJ Excel files in Goo
 together in one place. You keep the files as `.xlsx` in Drive and keep editing them in Excel
 as usual. The app reads them and **can never change them**.
 
-It reads the `MOBILE APP - J.J GLOBAL` folder (inside `2026`) and its six sub folders. The
-app's side menu and Home cards use the same six names:
+It reads the `MOBILE APP - J.J GLOBAL` folder (inside `2026`). That folder has one folder
+per company, **`JJ ENTERPRISES`** and **`ROYAL ENTERPRISES`**, and each company folder has six
+sub folders. Switch company at the top of the side menu (☰). The menu and Home cards use the
+same six names:
 
 | Folder | What the app shows |
 |---|---|
@@ -15,6 +17,10 @@ app's side menu and Home cards use the same six names:
 | `PRODUCT` | the Product Report of each month |
 | `MONTHLY PAYSLIP` | every monthly salary block ("DECEMBER SALARY ON 05.01.2026") |
 | `LEDGER DETAILS` | the LEDGER DETAILS sheet, month by month |
+
+A company or folder that doesn't exist in Drive yet shows as empty, so Royal Enterprises
+starts empty and fills in as its files are added. (Until `JJ ENTERPRISES` is made, the six
+folders sitting directly in `MOBILE APP - J.J GLOBAL` count as JJ Enterprises.)
 
 **New files are picked up by themselves.** The app reads every Excel file in each folder,
 so uploading a new month, adding a new weekly sheet or editing a file is enough: pull down
@@ -50,7 +56,7 @@ Excel files in Google Drive  -->  small Google script in YOUR account  -->  app
 ```
 
 The script is in [`apps_script/Code.gs`](apps_script/Code.gs). The app asks it for one
-folder at a time (`?folder=SALES`) and gets every Excel file in it. It runs under your Google account with **read-only** Drive permission and only
+folder at a time (`?company=JJ ENTERPRISES&folder=SALES`) and gets every Excel file in it. It runs under your Google account with **read-only** Drive permission and only
 answers when it gets your secret key.
 
 ## One-time setup (about 10 minutes)

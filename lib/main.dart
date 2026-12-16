@@ -12,7 +12,7 @@ import 'purchase_screen.dart';
 import 'sales_screen.dart';
 import 'settings_page.dart';
 
-export 'jj_data.dart' show AppData, Section;
+export 'jj_data.dart' show AppData, Company, Section;
 
 void main() => runApp(const JJGlobalApp());
 
@@ -34,11 +34,18 @@ class JJGlobalApp extends StatelessWidget {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.service, this.initialData, this.initialSection});
+  const HomePage({
+    super.key,
+    this.service,
+    this.initialData,
+    this.initialSection,
+    this.initialCompany = Company.jj,
+  });
 
   /// For tests: a service and data to start with instead of loading.
   final DataService? service;
-  final AppData? initialData;
+  final Map<Company, AppData>? initialData;
+  final Company initialCompany;
 
   /// Null opens Home.
   final Section? initialSection;
@@ -49,9 +56,15 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final _service = widget.service ?? DataService();
-  late final AppData _d = widget.initialData ?? AppData();
-  final _errors = <Section, String>{};
+  late final Map<Company, AppData> _all = {
+    for (final c in Company.values) c: widget.initialData?[c] ?? AppData(),
+  };
+  late Company _company = widget.initialCompany;
+  AppData get _d => _all[_company]!;
+  final _allErrors = <Company, Map<Section, String>>{for (final c in Company.values) c: {}};
+  Map<Section, String> get _errors => _allErrors[_company]!;
   bool _loading = false;
+  bool _connected = false;
   late Section? _section = widget.initialSection;
   YearMonth? _month;
 
@@ -62,9 +75,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _start() async {
-    for (final s in Section.values) {
-      final f = await _service.loadCachedFolder(s.folder);
-      if (f != null) _d.set(s, f);
+    final saved = await _service.loadCompany();
+    _company = Company.values.where((c) => c.folder == saved).firstOrNull ?? _company;
+    for (final c in Company.values) {
+      for (final s in Section.values) {
+        final f = await _service.loadCachedFolder(c.folder, s.folder);
+        if (f != null) _all[c]!.set(s, f);
+      }
     }
     if (mounted) setState(() {});
     final settings = await _service.loadSettings();
@@ -84,19 +101,24 @@ class _HomePageState extends State<HomePage> {
     final wasDefault = _month == null || _month == _d.defaultMonth;
     setState(() {
       _loading = true;
-      _errors.clear();
+      _connected = true;
+      for (final e in _allErrors.values) {
+        e.clear();
+      }
     });
+    // Every folder of every company, side by side.
     await Future.wait([
-      for (final s in Section.values)
-        () async {
-          try {
-            final f = await _service.fetchFolder(settings, s.folder);
-            _d.set(s, f);
-          } catch (e) {
-            _errors[s] = e.toString().replaceFirst('Exception: ', '');
-          }
-          if (mounted) setState(() {});
-        }(),
+      for (final c in Company.values)
+        for (final s in Section.values)
+          () async {
+            try {
+              final f = await _service.fetchFolder(settings, c.folder, s.folder);
+              _all[c]!.set(s, f);
+            } catch (e) {
+              _allErrors[c]![s] = e.toString().replaceFirst('Exception: ', '');
+            }
+            if (mounted) setState(() {});
+          }(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -115,17 +137,29 @@ class _HomePageState extends State<HomePage> {
 
   void _open(Section? s) => setState(() => _section = s);
 
+  void _switchCompany(Company c) {
+    if (c == _company) return;
+    setState(() {
+      _company = c;
+      _section = null;
+      _month = null;
+    });
+    _service.saveCompany(c.folder);
+  }
+
   @override
   Widget build(BuildContext context) {
     final months = _d.months;
     final month = (_month != null && months.contains(_month)) ? _month : _d.defaultMonth;
     final sec = _section;
     Widget body;
-    if (!_d.hasAny) {
-      body = _loading
+    if (!_d.hasFiles) {
+      final error = _errors.values.firstOrNull;
+      body = _loading && !_d.hasAny
           ? const Center(child: CircularProgressIndicator())
-          : _EmptyState(
-              error: _errors.values.firstOrNull, onSettings: _openSettings, onRetry: _refresh);
+          : (_d.hasAny || _connected) && error == null
+              ? _NoFilesYet(company: _company, onRefresh: _refresh)
+              : _EmptyState(error: error, onSettings: _openSettings, onRetry: _refresh);
     } else if (sec == null) {
       body = HomeView(data: _d, month: month, onOpen: _open, onRefresh: _refresh);
     } else {
@@ -147,9 +181,14 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(sec?.folder ?? 'JJ Global'),
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(sec?.folder ?? 'JJ Global'),
+            Text(_company.label,
+                style: TextStyle(
+                    fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ]),
           actions: [
-            if (_loading && _d.hasAny)
+            if (_loading && _d.hasFiles)
               const Padding(
                 padding: EdgeInsets.all(16),
                 child: SizedBox(
@@ -159,7 +198,7 @@ class _HomePageState extends State<HomePage> {
               IconButton(
                   tooltip: 'Refresh', onPressed: _refresh, icon: const Icon(Icons.refresh)),
           ],
-          bottom: !_d.hasAny || month == null
+          bottom: !_d.hasFiles || month == null
               ? null
               : PreferredSize(
                   preferredSize: const Size.fromHeight(70),
@@ -202,6 +241,21 @@ class _HomePageState extends State<HomePage> {
                   .textTheme
                   .titleLarge
                   ?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SegmentedButton<Company>(
+            showSelectedIcon: false,
+            segments: [
+              for (final c in Company.values)
+                ButtonSegment(value: c, label: Text(c.label, textAlign: TextAlign.center)),
+            ],
+            selected: {_company},
+            onSelectionChanged: (v) {
+              Navigator.pop(context);
+              _switchCompany(v.first);
+            },
+          ),
         ),
         const NavigationDrawerDestination(
             icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Text('Home')),
@@ -379,6 +433,39 @@ class _MonthBar extends StatelessWidget {
       },
     );
     if (picked != null) onMonth(picked);
+  }
+}
+
+/// A company whose Drive folder has no Excel files yet (Royal Enterprises today).
+class _NoFilesYet extends StatelessWidget {
+  const _NoFilesYet({required this.company, required this.onRefresh});
+  final Company company;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(padding: const EdgeInsets.all(32), children: [
+        const SizedBox(height: 80),
+        Icon(Icons.folder_open, size: 56, color: cs.primary),
+        const SizedBox(height: 16),
+        Text('No Excel files for ${company.label} yet.',
+            textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(
+          'In Google Drive, open MOBILE APP - J.J GLOBAL > ${company.folder} and add the '
+          'folders (${Section.values.map((s) => s.folder).join(', ')}) with their Excel files. '
+          'Then pull down to refresh.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 16),
+        Text('To switch company, open the menu at the top left.',
+            textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+      ]),
+    );
   }
 }
 

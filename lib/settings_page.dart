@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data_service.dart';
+import 'jj_data.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.service});
@@ -41,13 +42,13 @@ class _SettingsPageState extends State<SettingsPage> {
       _msg = null;
     });
     try {
-      final d = await widget.service.fetchFolder(s, 'SALES');
+      final d = await widget.service.fetchFolder(s, Company.jj.folder, 'SALES');
       await widget.service.saveSettings(s);
       if (!mounted) return;
       setState(() {
         _ok = true;
         _msg = 'Connected: ${d.files.length} Excel '
-            '${d.files.length == 1 ? 'file' : 'files'} found in SALES.';
+            '${d.files.length == 1 ? 'file' : 'files'} found in ${Company.jj.label} > SALES.';
       });
       await Future<void>.delayed(const Duration(milliseconds: 900));
       if (mounted) Navigator.pop(context, true);
