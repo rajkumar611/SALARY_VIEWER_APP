@@ -14,6 +14,8 @@ class SectionColors {
   static const purchase = Color(0xFFE65100);
   static const product = Color(0xFF6A1B9A);
   static const expense = Color(0xFF00796B);
+  static const weekly = Color(0xFF1565C0);
+  static const monthly = Color(0xFFAD1457);
 }
 
 /// The big coloured number at the top of a section.
@@ -200,16 +202,28 @@ class DateHeader extends StatelessWidget {
   }
 }
 
-/// Shown when a folder has no Excel file for the chosen month.
+/// Shown when a folder has no data for the chosen month.
 class NoFileForMonth extends StatelessWidget {
-  const NoFileForMonth({super.key, required this.what, required this.month, this.error});
+  const NoFileForMonth({
+    super.key,
+    required this.what,
+    required this.month,
+    this.error,
+    this.latest,
+    this.onJump,
+  });
   final String what;
   final YearMonth? month;
   final String? error;
 
+  /// The newest month this folder has, to offer a jump there.
+  final YearMonth? latest;
+  final ValueChanged<YearMonth>? onJump;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final l = latest;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -218,10 +232,67 @@ class NoFileForMonth extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             error ??
-                'No $what file for ${month?.label ?? 'this month'} yet.\n'
-                    'Add it to the $what folder in Google Drive and pull down to refresh.',
+                'No $what data for ${month?.label ?? 'this month'} yet.\n'
+                    'When the Excel file in the $what folder has it, pull down to refresh.',
             textAlign: TextAlign.center,
           ),
+          if (error == null && l != null && onJump != null) ...[
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed: () => onJump!(l),
+              icon: const Icon(Icons.event),
+              label: Text('Show ${l.label}, the latest'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// A small line under a section's summary that opens notes about the files.
+class FileNotes extends StatelessWidget {
+  const FileNotes(this.notes, {super.key});
+  final List<String> notes;
+
+  @override
+  Widget build(BuildContext context) {
+    if (notes.isEmpty) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => showModalBottomSheet(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              Text('Notes about the Excel files', style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text('The app shows each week or month once. These were left out or need a look:',
+                  style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 8),
+              for (final n in notes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.info_outline, size: 18, color: cs.primary),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(n)),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(children: [
+          Icon(Icons.info_outline, size: 16, color: cs.primary),
+          const SizedBox(width: 6),
+          Text('${plural(notes.length, 'note')} about the Excel files',
+              style: TextStyle(color: cs.primary, fontSize: 13)),
         ]),
       ),
     );

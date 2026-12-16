@@ -9,6 +9,8 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  # deploy-pages looks up the uploaded site through the Actions API.
+  actions: read
 
 jobs:
   build:
