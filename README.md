@@ -1,6 +1,6 @@
 # JJ Global
 
-A **view-only** Android app (iPhone later) that brings the JJ Excel files in Google Drive
+A **view-only** app for Android and iPhone that brings the JJ Excel files in Google Drive
 together in one place. You keep the files as `.xlsx` in Drive and keep editing them in Excel
 as usual. The app reads them and **can never change them**.
 
@@ -76,6 +76,18 @@ answers when it gets your secret key.
    browser, then tap **Install**.
 3. Open **JJ Global**. If it asks, paste the **Web app URL** and your **secret key**, and tap
    **Save and connect**.
+
+### 3. iPhone (web app, no App Store needed)
+The same app runs in Safari and installs as an icon on the Home Screen.
+1. One time, in this repo on GitHub: **Settings > Pages > Build and deployment > Source:
+   GitHub Actions**. Then re-run the latest **Build Android APK** run in the **Actions** tab
+   (or push any change to `main`).
+2. On the iPhone, open <https://rajkumar611.github.io/SALARY_VIEWER_APP/> in **Safari**.
+3. Tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
+4. Open **JJ Global** from the Home Screen and enter the same **Web app URL** and
+   **secret key** as on Android.
+
+Updates reach the iPhone by themselves: every push to `main` republishes the web app.
 
 ### Updating the app
 Each change pushed to `main` builds a new APK automatically (the **Actions** tab). Install
