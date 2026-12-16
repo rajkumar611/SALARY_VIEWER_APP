@@ -2,123 +2,63 @@ import 'package:flutter/material.dart';
 
 import 'common.dart';
 import 'format.dart';
-import 'ledger.dart';
-import 'registers.dart';
+import 'jj_data.dart';
 
-/// The Home tab: one card per folder for the chosen month.
+/// Icon and colour for each folder.
+extension SectionLook on Section {
+  IconData get icon => switch (this) {
+        Section.weeklyPayslip => Icons.badge_outlined,
+        Section.sales => Icons.trending_up,
+        Section.purchase => Icons.shopping_cart_outlined,
+        Section.product => Icons.category_outlined,
+        Section.monthlyPayslip => Icons.account_balance_outlined,
+        Section.ledger => Icons.account_balance_wallet_outlined,
+      };
+
+  Color get color => switch (this) {
+        Section.weeklyPayslip => SectionColors.weekly,
+        Section.sales => SectionColors.sales,
+        Section.purchase => SectionColors.purchase,
+        Section.product => SectionColors.product,
+        Section.monthlyPayslip => SectionColors.monthly,
+        Section.ledger => SectionColors.expense,
+      };
+}
+
+/// The Home screen: one tile per folder for the chosen month.
 class HomeView extends StatelessWidget {
   const HomeView({
     super.key,
+    required this.data,
     required this.month,
-    required this.sales,
-    required this.purchase,
-    required this.product,
-    required this.expense,
     required this.onOpen,
     required this.onRefresh,
   });
+  final AppData data;
   final YearMonth? month;
-  final SalesMonth? sales;
-  final PurchaseMonth? purchase;
-  final ProductMonth? product;
-  final LedgerMonth? expense;
-
-  /// Opens tab 1 Sales, 2 Purchase, 3 Product, 4 Expense.
-  final ValueChanged<int> onOpen;
+  final ValueChanged<Section> onOpen;
   final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final s = sales, p = purchase, pr = product, e = expense;
-    final green = moneyInColor(context);
     final cs = Theme.of(context).colorScheme;
-    final topCustomer = s?.byCustomer.firstOrNull;
-    final topSupplier = p?.bySupplier.firstOrNull;
-    final topCat = pr?.categories.firstOrNull;
-
+    final s = data.salesFor(month), p = data.purchaseFor(month);
+    final tiles = [for (final sec in Section.values) _tile(context, sec)];
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
         children: [
-          _SectionCard(
-            title: 'Sales',
-            icon: Icons.trending_up,
-            color: SectionColors.sales,
-            onTap: () => onOpen(1),
-            amount: s?.total,
-            amountLabel: 'with GST',
-            missing: s == null,
-            lines: s == null
-                ? const []
-                : [
-                    '${plural(s.invoices.length, 'invoice')} · Qty ${fmtNum(s.sumQty)}',
-                    'Taxable ${fmtMoney(s.subtotal)} · GST ${fmtMoney(s.tax)}',
-                    if (topCustomer != null)
-                      'Top customer: ${topCustomer.name} (${fmtMoney(topCustomer.amount)})',
-                  ],
-          ),
-          _SectionCard(
-            title: 'Purchase',
-            icon: Icons.shopping_cart_outlined,
-            color: SectionColors.purchase,
-            onTap: () => onOpen(2),
-            amount: p?.total,
-            amountLabel: 'with GST',
-            missing: p == null,
-            warning: p == null || p.notAddingUp.isEmpty
-                ? null
-                : '${plural(p.notAddingUp.length, 'bill')} to check',
-            lines: p == null
-                ? const []
-                : [
-                    '${plural(p.bills.length, 'bill')} from '
-                        '${plural(p.bySupplier.length, 'supplier')}',
-                    'Sub total ${fmtMoney(p.subtotal)} · GST ${fmtMoney(p.tax)}',
-                    if (topSupplier != null)
-                      'Top supplier: ${titleCase(topSupplier.name)} '
-                          '(${fmtMoney(topSupplier.amount)})',
-                  ],
-          ),
-          _SectionCard(
-            title: 'Product',
-            icon: Icons.category_outlined,
-            color: SectionColors.product,
-            onTap: () => onOpen(3),
-            amount: pr?.total,
-            amountLabel: 'before GST',
-            missing: pr == null,
-            lines: pr == null
-                ? const []
-                : [
-                    '${plural(pr.lines.length, 'product line')} · Qty ${fmtNum(pr.sumQty)}',
-                    if (topCat != null)
-                      'Top category: ${titleCase(topCat.name)} (${fmtMoney(topCat.amount)})',
-                  ],
-          ),
-          _SectionCard(
-            title: 'Expense',
-            icon: Icons.account_balance_wallet_outlined,
-            color: SectionColors.expense,
-            onTap: () => onOpen(4),
-            amount: e?.balance,
-            amountLabel: 'locker balance',
-            missing: e == null,
-            lines: const [],
-            extra: e == null
-                ? null
-                : Row(children: [
-                    Icon(Icons.south_west, size: 14, color: green),
-                    const SizedBox(width: 4),
-                    Text('In ${fmtMoney(e.moneyIn)}', style: TextStyle(color: green)),
-                    const SizedBox(width: 16),
-                    Icon(Icons.north_east, size: 14, color: cs.error),
-                    const SizedBox(width: 4),
-                    Text('Out ${fmtMoney(e.moneyOut)}', style: TextStyle(color: cs.error)),
-                  ]),
-          ),
+          for (var i = 0; i < tiles.length; i += 2)
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: tiles[i]),
+                const SizedBox(width: 8),
+                Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
+              ]),
+            ),
           if (s != null && p != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             _Compare(sales: s.total, purchase: p.total),
           ],
           const SizedBox(height: 16),
@@ -132,94 +72,156 @@ class HomeView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _tile(BuildContext context, Section sec) {
+    final m = month;
+    num? amount;
+    String caption = '';
+    final lines = <String>[];
+    String? warning;
+    switch (sec) {
+      case Section.weeklyPayslip:
+        final weeks = data.weeksFor(m);
+        if (weeks.isNotEmpty) {
+          amount = weeks.fold<num>(0, (a, w) => a + w.totalNet);
+          caption = 'net salary';
+          lines.add(plural(weeks.length, 'week'));
+          lines.add('Latest: ${fmtDate(weeks.last.end)}');
+        }
+      case Section.sales:
+        final x = data.salesFor(m);
+        if (x != null) {
+          amount = x.total;
+          caption = 'with GST';
+          lines.add(plural(x.invoices.length, 'invoice'));
+          final top = x.byCustomer.firstOrNull;
+          if (top != null) lines.add('Top: ${top.name}');
+        }
+      case Section.purchase:
+        final x = data.purchaseFor(m);
+        if (x != null) {
+          amount = x.total;
+          caption = 'with GST';
+          lines.add(plural(x.bills.length, 'bill'));
+          if (x.notAddingUp.isNotEmpty) warning = '${plural(x.notAddingUp.length, 'bill')} to check';
+        }
+      case Section.product:
+        final x = data.productFor(m);
+        if (x != null) {
+          amount = x.total;
+          caption = 'before GST';
+          lines.add('Qty ${fmtNum(x.sumQty)}');
+          final top = x.categories.firstOrNull;
+          if (top != null) lines.add('Top: ${titleCase(top.name)}');
+        }
+      case Section.monthlyPayslip:
+        final x = data.salaryFor(m);
+        if (x != null) {
+          amount = x.totalSalary;
+          caption = 'total salary';
+          lines.add(plural(x.rows.length, 'person', 'people'));
+          if (x.paidOn.isNotEmpty) lines.add('Paid on ${x.paidOn}');
+        }
+      case Section.ledger:
+        final x = data.ledgerFor(m);
+        if (x != null) {
+          amount = x.balance;
+          caption = 'locker balance';
+          lines.add('In ${fmtMoney(x.moneyIn)}');
+          lines.add('Out ${fmtMoney(x.moneyOut)}');
+        }
+    }
+    final latest = data.monthsOf(sec).lastOrNull;
+    return _SectionTile(
+      section: sec,
+      amount: amount,
+      caption: caption,
+      lines: amount == null
+          ? [
+              !data.has(sec)
+                  ? 'Not loaded yet'
+                  : latest == null
+                      ? 'No data yet'
+                      : 'No data for this month. Latest: ${latest.short}',
+            ]
+          : lines,
+      warning: warning,
+      onTap: () => onOpen(sec),
+    );
+  }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.onTap,
+class _SectionTile extends StatelessWidget {
+  const _SectionTile({
+    required this.section,
     required this.amount,
-    required this.amountLabel,
-    required this.missing,
+    required this.caption,
     required this.lines,
-    this.extra,
+    required this.onTap,
     this.warning,
   });
-  final String title;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
+  final Section section;
   final num? amount;
-  final String amountLabel;
-  final bool missing;
+  final String caption;
   final List<String> lines;
-  final Widget? extra;
+  final VoidCallback onTap;
   final String? warning;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final c = section.color;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 5),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               CircleAvatar(
-                radius: 18,
-                backgroundColor: color.withValues(alpha: 0.14),
-                child: Icon(icon, size: 20, color: color),
+                radius: 16,
+                backgroundColor: c.withValues(alpha: 0.14),
+                child: Icon(section.icon, size: 18, color: c),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text(title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600)),
+                child: Text(section.folder,
+                    maxLines: 2,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
               ),
-              if (!missing)
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(fmtMoney(amount),
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: (amount ?? 0) < 0 ? cs.error : null)),
-                  Text(amountLabel,
-                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-                ]),
-              Icon(Icons.chevron_right, color: cs.outline),
             ]),
-            if (missing)
-              Padding(
-                padding: const EdgeInsets.only(left: 48, top: 4),
-                child: Text('No file for this month yet',
-                    style: TextStyle(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 10),
+            if (amount != null) ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(fmtMoney(amount),
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: amount! < 0 ? cs.error : null)),
               ),
-            if (lines.isNotEmpty || extra != null || warning != null)
+              Text(caption, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 6),
+            ],
+            for (final l in lines)
+              Text(l,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            if (warning != null)
               Padding(
-                padding: const EdgeInsets.only(left: 48, top: 6),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  for (final l in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(l,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
-                    ),
-                  ?extra,
-                  if (warning != null)
-                    Row(children: [
-                      Icon(Icons.warning_amber, size: 14, color: cs.error),
-                      const SizedBox(width: 4),
-                      Text(warning!, style: TextStyle(fontSize: 13, color: cs.error)),
-                    ]),
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(children: [
+                  Icon(Icons.warning_amber, size: 13, color: cs.error),
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(warning!,
+                        style: TextStyle(fontSize: 12, color: cs.error),
+                        overflow: TextOverflow.ellipsis),
+                  ),
                 ]),
               ),
           ]),
@@ -264,7 +266,7 @@ class _Compare extends StatelessWidget {
         );
     final diff = sales - purchase;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 5),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

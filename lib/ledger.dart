@@ -109,13 +109,16 @@ class Ledger {
   final List<LedgerMonth> months;
 }
 
+/// Reads the LEDGER DETAILS sheet, or the first sheet that has the ledger
+/// columns if no sheet has that name.
 Ledger parseLedger(Uint8List bytes) {
-  final sheets = readXlsx(bytes,
-      only: (name) => name.trim().toUpperCase() == ledgerSheetName);
-  if (sheets.isEmpty) {
-    throw Exception('The file has no "$ledgerSheetName" sheet.');
+  final sheets = readXlsx(bytes);
+  final named = sheets.where((s) => s.name.trim().toUpperCase() == ledgerSheetName);
+  for (final s in [...named, ...sheets.where((s) => !named.contains(s))]) {
+    final l = parseLedgerSheet(s);
+    if (l.months.isNotEmpty) return l;
   }
-  return parseLedgerSheet(sheets.first);
+  throw Exception('No sheet with DESCRIPTION, DEBIT and CREDIT columns.');
 }
 
 Ledger parseLedgerSheet(XlsxSheet sheet) {

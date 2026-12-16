@@ -4,44 +4,53 @@ A **view-only** app for Android and iPhone that brings the JJ Excel files in Goo
 together in one place. You keep the files as `.xlsx` in Drive and keep editing them in Excel
 as usual. The app reads them and **can never change them**.
 
-It reads the year folder (`2026`) and its four sub folders:
+It reads the `MOBILE APP - J.J GLOBAL` folder (inside `2026`) and its six sub folders. The
+app's side menu and Home cards use the same six names:
 
-| Folder | What the app reads |
+| Folder | What the app shows |
 |---|---|
-| `SALES` | one Excel file per month (`NOVEMBER.xlsx`, ...): the Sales Register |
-| `PURCHASE` | one Excel file per month: the purchase details |
-| `PRODUCT` | one Excel file per month: the Product Report |
-| `EXPENSE` | only `JJ DAILY EXP, ATTENDANCE 2026.xlsx`, sheet **LEDGER DETAILS** |
+| `WEEKLY PAYSLIP` | every weekly sheet (`12.12.2026`, ...): each worker's slip for the week |
+| `SALES` | the Sales Register of each month (`NOVEMBER.xlsx`, ...) |
+| `PURCHASE` | the purchase details of each month |
+| `PRODUCT` | the Product Report of each month |
+| `MONTHLY PAYSLIP` | every monthly salary block ("DECEMBER SALARY ON 05.01.2026") |
+| `LEDGER DETAILS` | the LEDGER DETAILS sheet, month by month |
 
-A new month appears in the app as soon as its file is uploaded to the folder. The month
-comes from the file name (`DECEMBER.xlsx`), so keep naming files by month.
+**New files are picked up by themselves.** The app reads every Excel file in each folder,
+so uploading a new month, adding a new weekly sheet or editing a file is enough: pull down
+to refresh. Google Sheets files in these folders are read too.
 
-**What it shows** (pick the month at the top; every tab follows it)
-- **Home:** one card per folder for the month: sales and purchase totals with GST, product
-  lines and top category, and the locker balance with money in and out. A bar compares
-  sales with purchases. Tap a card to open its tab.
-- **Sales:** total with GST, taxable value, GST and quantity. Invoices newest first, grouped by
-  date, searchable by customer, invoice or ref no. The **Customers** view ranks customer
-  codes (GRT, VBC, ...) by amount; tap one to see its invoices. Tap an invoice for every column.
-- **Purchase:** total, sub total and GST, bills by date, and the **Suppliers** view. Bills where
-  sub total + GST is not the total are marked **Check**, and so are dates Excel can't read.
-- **Product:** amount sold and quantity, products grouped by category (biggest first); tap a
-  category to open it, or search by product, size or category.
-- **Expense:** the LEDGER DETAILS month: locker balance, money in and out, every entry with
-  its running balance.
-- If an Excel Total row doesn't match the rows above it, the app shows a warning.
+**Nothing is shown twice.** If the same week or month is in two files or two sheets, the
+app shows it once and lists a note ("1 note about the Excel files") saying which one it
+kept, so the Excel file can be fixed. Exact copies are dropped without a note.
+
+**What it shows** (pick the month at the top; every screen follows it)
+- **Home:** one card per folder for the month. When a folder has no data for that month yet,
+  the card says which month is its latest. A bar compares sales with purchases.
+- **Side menu (☰):** Home, the six folders, Settings.
+- **WEEKLY PAYSLIP:** the weeks ending in the month, net salary for the week, salary + OT,
+  daily wages and advance cut, and every worker. Tap a worker for the full slip (daily
+  salary, night and OT salary, wages taken each day, advance and balance advance) and
+  **All weeks of this worker**.
+- **SALES / PURCHASE / PRODUCT:** totals with GST, invoices and bills by date, customers and
+  suppliers, products by category. Bills that don't add up are marked **Check**.
+- **MONTHLY PAYSLIP:** total salary, wages taken, advance cut and to pay, grouped like the
+  sheet (Admin Office, Staffs). Tap a person for every column and **All months of this
+  person**.
+- **LEDGER DETAILS:** the locker balance, money in and out, every entry with its running
+  balance.
+- When a folder has no data for the chosen month, the screen offers its latest month.
 - It works offline with the last copy it downloaded. Pull down to refresh.
 
 ## How it gets the files (Google Drive, read-only)
 
 ```
 Excel files in Google Drive  -->  small Google script in YOUR account  -->  app
-(2026 folder)                     (read-only Drive access, needs your secret key)
+(MOBILE APP - J.J GLOBAL)         (read-only Drive access, needs your secret key)
 ```
 
-The script is in [`apps_script/Code.gs`](apps_script/Code.gs). The app asks it for
-`?section=sales`, `purchase` and `product` (all month files of that folder) and
-`?file=ledger`. It runs under your Google account with **read-only** Drive permission and only
+The script is in [`apps_script/Code.gs`](apps_script/Code.gs). The app asks it for one
+folder at a time (`?folder=SALES`) and gets every Excel file in it. It runs under your Google account with **read-only** Drive permission and only
 answers when it gets your secret key.
 
 ## One-time setup (about 10 minutes)
@@ -51,7 +60,7 @@ answers when it gets your secret key.
    that has the `2026` folder. Open your existing project (or click **New project**).
 2. Delete what's in `Code.gs` and paste in everything from
    [`apps_script/Code.gs`](apps_script/Code.gs).
-3. **ROOT_FOLDER_ID:** open the `2026` folder in Google Drive. Copy the last part of the
+3. **ROOT_FOLDER_ID:** open the `MOBILE APP - J.J GLOBAL` folder in Google Drive. Copy the last part of the
    address (after `/folders/`) and paste it in place of `PASTE_ROOT_FOLDER_ID_HERE`.
 4. **SECRET_KEY:** replace `PASTE_YOUR_SECRET_KEY_HERE` with your key of 20 or more letters
    and numbers (keep the one you already use, if you have one).
@@ -109,17 +118,20 @@ Until you add your own key, each build uses a temporary key, so to update you mu
    new APK. After that, every update installs straight over the old app.
 
 ### Next year
-Make a `2027` folder with the same four sub folders, put its ID in `ROOT_FOLDER_ID`, and
-deploy a new version (**Deploy > Manage deployments > Edit > Version: New version**).
+Keep using the same `MOBILE APP - J.J GLOBAL` folder and add the new files to its sub
+folders. If you make a new folder for 2027 instead (with the same six sub folders), put its
+ID in `ROOT_FOLDER_ID` and deploy a new version.
 
 ## For developers
 
 Flutter app. `lib/xlsx_reader.dart` is a small read-only .xlsx parser;
-`lib/registers.dart` reads the Sales, Purchase and Product files (columns found by header
-text); `lib/ledger.dart` reads LEDGER DETAILS; `lib/main.dart` holds the month picker and tabs,
-with one `*_screen.dart` per tab.
-Test against the real files:
-`SALES_XLSX=... PURCHASE_XLSX=... PRODUCT_XLSX=... LEDGER_XLSX=... flutter test`
-(add `SHOTS=<flutter root> ... --update-goldens` to write screenshots to `test/shots/`).
+`lib/registers.dart` reads Sales, Purchase and Product (columns found by header text);
+`lib/payslips.dart` reads the weekly and monthly payslips; `lib/ledger.dart` reads LEDGER
+DETAILS; `lib/jj_data.dart` merges every file of a folder and keeps each week or month once;
+`lib/main.dart` holds the side menu and month picker.
+Test against the real files: put `sales.xlsx`, `purchase.xlsx`, `product.xlsx`,
+`ledger.xlsx`, `weekly.xlsx` and `monthly.xlsx` in a folder and run
+`REAL_DIR=<folder> flutter test` (add `SHOTS=<flutter root> ... --update-goldens` to write
+screenshots to `test/shots/`, which is not committed).
 iPhone: the same code builds for iOS with `flutter build ipa` on a Mac with an Apple
 Developer account.

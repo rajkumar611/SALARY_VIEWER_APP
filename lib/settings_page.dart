@@ -41,13 +41,13 @@ class _SettingsPageState extends State<SettingsPage> {
       _msg = null;
     });
     try {
-      final d = await widget.service.fetchSales(s);
+      final d = await widget.service.fetchFolder(s, 'SALES');
       await widget.service.saveSettings(s);
       if (!mounted) return;
       setState(() {
         _ok = true;
-        _msg = 'Connected: ${d.months.length} sales '
-            '${d.months.length == 1 ? 'month' : 'months'} found.';
+        _msg = 'Connected: ${d.files.length} Excel '
+            '${d.files.length == 1 ? 'file' : 'files'} found in SALES.';
       });
       await Future<void>.delayed(const Duration(milliseconds: 900));
       if (mounted) Navigator.pop(context, true);
@@ -73,7 +73,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const Text(
               'Paste the Google Apps Script web app link (it ends in /exec) and '
               'the secret key you put in the script. The app only reads the '
-              'Excel files in your 2026 folder; it can never change them.'),
+              'Excel files in your MOBILE APP - J.J GLOBAL folder; it can never change them.'),
           const SizedBox(height: 16),
           TextField(
             controller: _url,
