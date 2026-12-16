@@ -1,26 +1,17 @@
 import 'package:flutter/material.dart';
 
+import 'common.dart';
 import 'format.dart';
 import 'ledger.dart';
 
-const _inGreen = Color(0xFF2E7D32);
-const _inGreenDark = Color(0xFF81C784);
-
-Color moneyInColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark ? _inGreenDark : _inGreen;
-
-/// The Ledger tab: one month of the LEDGER DETAILS sheet at a time.
+/// The Expense tab: one month of the LEDGER DETAILS sheet.
 class LedgerView extends StatefulWidget {
   const LedgerView({
     super.key,
-    required this.ledger,
-    required this.index,
-    required this.onIndex,
+    required this.month,
     required this.onRefresh,
   });
-  final Ledger ledger;
-  final int index;
-  final ValueChanged<int> onIndex;
+  final LedgerMonth month;
   final Future<void> Function() onRefresh;
 
   @override
@@ -32,8 +23,7 @@ class _LedgerViewState extends State<LedgerView> {
 
   @override
   Widget build(BuildContext context) {
-    final months = widget.ledger.months;
-    final m = months[widget.index];
+    final m = widget.month;
     final cs = Theme.of(context).colorScheme;
     final green = moneyInColor(context);
     final q = _query.trim().toUpperCase();
@@ -48,38 +38,6 @@ class _LedgerViewState extends State<LedgerView> {
     final diff = m.lockerBalance == null ? 0 : m.lockerBalance! - (m.moneyIn - m.moneyOut);
 
     final children = <Widget>[
-      Row(children: [
-        IconButton(
-          tooltip: 'Older month',
-          onPressed: widget.index > 0 ? () => widget.onIndex(widget.index - 1) : null,
-          icon: const Icon(Icons.chevron_left),
-        ),
-        Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _pickMonth(context),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(children: [
-                Text(m.label,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    textAlign: TextAlign.center),
-                Text('${m.entries.length} entries',
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                    textAlign: TextAlign.center),
-              ]),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: 'Newer month',
-          onPressed: widget.index < months.length - 1
-              ? () => widget.onIndex(widget.index + 1)
-              : null,
-          icon: const Icon(Icons.chevron_right),
-        ),
-      ]),
-      const SizedBox(height: 8),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
@@ -90,8 +48,12 @@ class _LedgerViewState extends State<LedgerView> {
           Icon(Icons.lock_outline, color: cs.onPrimaryContainer),
           const SizedBox(width: 12),
           Expanded(
-            child: Text('Locker balance',
-                style: TextStyle(color: cs.onPrimaryContainer)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Locker balance', style: TextStyle(color: cs.onPrimaryContainer)),
+              Text(plural(m.entries.length, 'entry', 'entries'),
+                  style: TextStyle(
+                      fontSize: 12, color: cs.onPrimaryContainer.withValues(alpha: 0.75))),
+            ]),
           ),
           Text(fmtMoney(m.balance),
               style: TextStyle(
@@ -173,27 +135,6 @@ class _LedgerViewState extends State<LedgerView> {
       onRefresh: widget.onRefresh,
       child: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: children),
     );
-  }
-
-  Future<void> _pickMonth(BuildContext context) async {
-    final months = widget.ledger.months;
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => ListView(
-        children: [
-          for (var i = months.length - 1; i >= 0; i--)
-            ListTile(
-              selected: i == widget.index,
-              title: Text(months[i].label),
-              subtitle: Text('${months[i].entries.length} entries'),
-              trailing: Text(fmtMoney(months[i].balance)),
-              onTap: () => Navigator.pop(ctx, i),
-            ),
-        ],
-      ),
-    );
-    if (picked != null) widget.onIndex(picked);
   }
 }
 

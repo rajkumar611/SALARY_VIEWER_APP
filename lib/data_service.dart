@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ledger.dart';
-import 'report.dart';
+import 'format.dart';
+import 'registers.dart';
 
 class Settings {
   Settings(this.url, this.key);
@@ -13,10 +15,17 @@ class Settings {
   bool get isComplete => url.trim().isNotEmpty && key.trim().isNotEmpty;
 }
 
-class LoadedReport {
-  LoadedReport(this.report, this.fileName, this.updated, this.fromCache);
-  final Report report;
-  final String fileName;
+/// All the monthly files of one folder (SALES, PURCHASE or PRODUCT).
+class LoadedSection<T> {
+  LoadedSection(this.months, this.problems, this.updated, this.fromCache);
+
+  /// Oldest month first.
+  final List<T> months;
+
+  /// Files that could not be read, with the reason.
+  final List<String> problems;
+
+  /// Latest change to any file in the folder.
   final DateTime? updated;
   final bool fromCache;
 }
@@ -29,17 +38,18 @@ class LoadedLedger {
   final bool fromCache;
 }
 
-/// Fetches the Excel file from the user's Google Apps Script link and keeps
+/// Fetches the Excel files from the user's Google Apps Script link and keeps
 /// the last good copy on the phone so the app works offline. Read-only.
 class DataService {
   static const _kUrl = 'script_url';
   static const _kKey = 'secret_key';
-  static const _kData = 'cached_xlsx_b64';
-  static const _kName = 'cached_name';
-  static const _kUpdated = 'cached_updated';
 
   Future<Settings> loadSettings() async {
     final p = await SharedPreferences.getInstance();
+    // The old weekly salary copy is no longer shown; free its space.
+    for (final k in const ['cached_xlsx_b64', 'cached_name', 'cached_updated']) {
+      if (p.containsKey(k)) await p.remove(k);
+    }
     return Settings(p.getString(_kUrl) ?? '', p.getString(_kKey) ?? '');
   }
 
@@ -49,36 +59,74 @@ class DataService {
     await p.setString(_kKey, s.key.trim());
   }
 
-  Future<LoadedReport?> loadCached() async {
+  // ------------------------------------------- Sales, Purchase, Product
+
+  static String _kSection(String section) => 'cached_section_$section';
+
+  Future<LoadedSection<SalesMonth>?> loadCachedSales() => _cached('sales', parseSales);
+  Future<LoadedSection<PurchaseMonth>?> loadCachedPurchase() =>
+      _cached('purchase', parsePurchase);
+  Future<LoadedSection<ProductMonth>?> loadCachedProduct() => _cached('product', parseProduct);
+
+  Future<LoadedSection<SalesMonth>> fetchSales(Settings s) => _fetch(s, 'sales', parseSales);
+  Future<LoadedSection<PurchaseMonth>> fetchPurchase(Settings s) =>
+      _fetch(s, 'purchase', parsePurchase);
+  Future<LoadedSection<ProductMonth>> fetchProduct(Settings s) =>
+      _fetch(s, 'product', parseProduct);
+
+  Future<LoadedSection<T>?> _cached<T>(String section, _Parser<T> parse) async {
     final p = await SharedPreferences.getInstance();
-    final b64 = p.getString(_kData);
-    if (b64 == null) return null;
+    final json = p.getString(_kSection(section));
+    if (json == null) return null;
     try {
-      return LoadedReport(
-        parseReport(base64Decode(b64)),
-        p.getString(_kName) ?? '',
-        DateTime.tryParse(p.getString(_kUpdated) ?? ''),
-        true,
-      );
+      return _parseSection(jsonDecode(json) as Map<String, dynamic>, parse, true);
     } catch (_) {
       return null;
     }
   }
 
-  Future<LoadedReport> fetch(Settings s) async {
-    final body = await _get(s, null);
-    final b64 = body['data'] as String;
-    final report = parseReport(base64Decode(b64));
+  /// Asks the script for every file in one folder with `?section=sales` etc.
+  Future<LoadedSection<T>> _fetch<T>(Settings s, String section, _Parser<T> parse) async {
+    final body = await _get(s, null, section: section);
+    if (body['section'] != section) {
+      throw Exception('The Google script needs the JJ Global update. '
+          'Paste the new script and deploy a new version.');
+    }
+    final loaded = _parseSection(body, parse, false);
     final p = await SharedPreferences.getInstance();
-    await p.setString(_kData, b64);
-    await p.setString(_kName, body['name']?.toString() ?? '');
-    await p.setString(_kUpdated, body['updated']?.toString() ?? '');
-    return LoadedReport(
-      report,
-      body['name']?.toString() ?? '',
-      DateTime.tryParse(body['updated']?.toString() ?? ''),
-      false,
-    );
+    await p.setString(_kSection(section), jsonEncode(body));
+    return loaded;
+  }
+
+  LoadedSection<T> _parseSection<T>(
+      Map<String, dynamic> body, _Parser<T> parse, bool fromCache) {
+    final year = int.tryParse(body['year']?.toString().trim() ?? '');
+    final months = <T>[];
+    final problems = <String>[];
+    DateTime? latest;
+    for (final f in (body['files'] as List? ?? const [])) {
+      final m = f as Map<String, dynamic>;
+      final name = m['name']?.toString() ?? '';
+      final updated = DateTime.tryParse(m['updated']?.toString() ?? '');
+      if (updated != null && (latest == null || updated.isAfter(latest))) latest = updated;
+      try {
+        months.add(parse(base64Decode(m['data'] as String), fileName: name, folderYear: year));
+      } catch (e) {
+        problems.add('$name: ${e.toString().replaceFirst('Exception: ', '')}');
+      }
+    }
+    YearMonth? ym(T x) => switch (x) {
+          SalesMonth m => m.month,
+          PurchaseMonth m => m.month,
+          ProductMonth m => m.month,
+          _ => null,
+        };
+    months.sort((a, b) {
+      final x = ym(a), y = ym(b);
+      if (x == null || y == null) return x == null ? (y == null ? 0 : -1) : 1;
+      return x.compareTo(y);
+    });
+    return LoadedSection(months, problems, latest, fromCache);
   }
 
   // ------------------------------------------------------------ Ledger
@@ -125,12 +173,13 @@ class DataService {
     );
   }
 
-  Future<Map<String, dynamic>> _get(Settings s, String? file) async {
+  Future<Map<String, dynamic>> _get(Settings s, String? file, {String? section}) async {
     final base = Uri.parse(s.url.trim());
     final uri = base.replace(queryParameters: {
       ...base.queryParameters,
       'key': s.key.trim(),
       'file': ?file,
+      'section': ?section,
     });
     final res = await http.get(uri).timeout(const Duration(seconds: 60));
     if (res.statusCode != 200) {
@@ -141,10 +190,12 @@ class DataService {
     try {
       body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     } catch (_) {
-      throw Exception('The Google link did not send report data. Make sure it '
+      throw Exception('The Google link did not send any data. Make sure it '
           'is the Web app URL ending in /exec, deployed with access "Anyone".');
     }
     if (body['error'] != null) throw Exception(body['error'].toString());
     return body;
   }
 }
+
+typedef _Parser<T> = T Function(Uint8List bytes, {String fileName, int? folderYear});
