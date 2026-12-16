@@ -18,6 +18,17 @@ enum Section {
   final String folder;
 }
 
+/// The companies in "MOBILE APP - J.J GLOBAL". Each has its own Drive folder
+/// holding the six sub folders.
+enum Company {
+  jj('JJ Enterprises', 'JJ ENTERPRISES'),
+  royal('Royal Enterprises', 'ROYAL ENTERPRISES');
+
+  const Company(this.label, this.folder);
+  final String label;
+  final String folder;
+}
+
 /// Everything read from the six folders, with each week and month kept once.
 class AppData {
   final Map<Section, LoadedFolder> folders = {};
@@ -33,6 +44,9 @@ class AppData {
   final Map<Section, List<String>> notes = {};
 
   bool get hasAny => folders.isNotEmpty;
+
+  /// True when there is something to show: a month of data or an Excel file.
+  bool get hasFiles => months.isNotEmpty || folders.values.any((f) => f.files.isNotEmpty);
   bool has(Section s) => folders.containsKey(s);
 
   void set(Section s, LoadedFolder f) {

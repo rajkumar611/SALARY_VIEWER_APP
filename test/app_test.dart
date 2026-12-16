@@ -119,12 +119,25 @@ Future<void> loadFonts(WidgetTester tester, String flutterRoot) async {
   });
 }
 
-Widget app(AppData d, Section? s) => MaterialApp(
+/// Royal Enterprises as the script sends it today: six folders, no files.
+AppData emptyCompany() {
+  final d = AppData();
+  for (final s in Section.values) {
+    d.set(s, LoadedFolder(const [], 2026, false));
+  }
+  return d;
+}
+
+Widget app(AppData d, Section? s, {Company company = Company.jj}) => MaterialApp(
       key: UniqueKey(),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
           colorSchemeSeed: const Color(0xFF1A3C8C), useMaterial3: true, fontFamily: 'Roboto'),
-      home: HomePage(key: UniqueKey(), initialData: d, initialSection: s),
+      home: HomePage(
+          key: UniqueKey(),
+          initialData: {Company.jj: d, Company.royal: emptyCompany()},
+          initialSection: s,
+          initialCompany: company),
     );
 
 Future<void> openFromMenu(WidgetTester tester, String folder) async {
@@ -157,7 +170,7 @@ void main() {
         .map((t) => t.data)
         .toList();
     expect(labels, [
-      'JJ Global', 'Home', 'WEEKLY PAYSLIP', 'SALES', 'PURCHASE', 'PRODUCT',
+      'JJ Global', 'JJ Enterprises', 'Royal Enterprises', 'Home', 'WEEKLY PAYSLIP', 'SALES', 'PURCHASE', 'PRODUCT',
       'MONTHLY PAYSLIP', 'LEDGER DETAILS', 'Settings',
     ]);
     await tester.tapAt(const Offset(385, 400)); // the dimmed area right of the menu
@@ -191,6 +204,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('December 2025'), findsOneWidget);
     expect(find.text('ZAHOOR'), findsOneWidget);
+
+    // Royal Enterprises has no files yet; switching back keeps JJ's data.
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Royal Enterprises'));
+    await tester.pumpAndSettle();
+    expect(find.text('No Excel files for Royal Enterprises yet.'), findsOneWidget);
+    expect(find.text('Royal Enterprises'), findsOneWidget); // under the title
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('JJ Enterprises'));
+    await tester.pumpAndSettle();
+    expect(find.text('November 2026'), findsOneWidget);
+    expect(find.text(Section.sales.folder), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -264,5 +291,8 @@ void main() {
     await tester.tap(find.textContaining('the latest'));
     await tester.pumpAndSettle();
     await shot('ledger_october');
+    await tester.pumpWidget(app(d, null, company: Company.royal));
+    await tester.pumpAndSettle();
+    await shot('royal');
   });
 }

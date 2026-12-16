@@ -3,9 +3,12 @@
  *
  * This script runs in YOUR Google account. It reads the Excel files in the
  * "MOBILE APP - J.J GLOBAL" folder in Google Drive and sends them to the app.
- * It never changes them. That folder has six sub folders, and the app's menu
- * uses the same names:
+ * It never changes them. That folder has one folder per company:
+ *   JJ ENTERPRISES, ROYAL ENTERPRISES
+ * and each company folder has six sub folders, with the same names as the
+ * app's menu:
  *   WEEKLY PAYSLIP, SALES, PURCHASE, PRODUCT, MONTHLY PAYSLIP, LEDGER DETAILS
+ * A company or sub folder that doesn't exist yet just shows as empty in the app.
  * The app reads EVERY Excel file in each sub folder, so a new or updated file
  * shows up by itself: just upload it (or edit it) and pull down to refresh in
  * the app. If two files cover the same week or month, the app shows it once
@@ -28,7 +31,10 @@ const ROOT_FOLDER_ID = 'PASTE_ROOT_FOLDER_ID_HERE';
 //    You will type the same key into the app once.
 const SECRET_KEY = 'PASTE_YOUR_SECRET_KEY_HERE';
 
-// The six sub folders. Their names must match the folders in Drive.
+// The company folders. Their names must match the folders in Drive.
+const COMPANIES = ['JJ ENTERPRISES', 'ROYAL ENTERPRISES'];
+
+// The six sub folders of each company. Their names must match the folders in Drive.
 const FOLDERS = ['WEEKLY PAYSLIP', 'SALES', 'PURCHASE', 'PRODUCT', 'MONTHLY PAYSLIP', 'LEDGER DETAILS'];
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -50,9 +56,21 @@ function doGet(e) {
   if (FOLDERS.indexOf(p.folder) < 0) {
     return reply_({ error: 'Unknown folder "' + p.folder + '".' });
   }
+  const company = p.company || COMPANIES[0];
+  if (COMPANIES.indexOf(company) < 0) {
+    return reply_({ error: 'Unknown company "' + company + '".' });
+  }
   try {
     const root = DriveApp.getFolderById(ROOT_FOLDER_ID);
-    return reply_({ folder: p.folder, year: yearOf_(root), files: readFolder_(subFolder_(root, p.folder)) });
+    const out = { company: company, folder: p.folder, year: yearOf_(root), files: [] };
+    const c = companyFolder_(root, company);
+    const f = c && findFolder_(c, p.folder);
+    if (f) {
+      out.files = readFolder_(f);
+    } else {
+      out.missing = 'No "' + p.folder + '" folder in ' + company + ' yet.';
+    }
+    return reply_(out);
   } catch (err) {
     return reply_({ error: 'Could not read Google Drive: ' + err.message });
   }
@@ -103,10 +121,26 @@ function yearOf_(folder) {
   return '';
 }
 
-function subFolder_(root, name) {
-  const it = root.getFoldersByName(name);
-  if (!it.hasNext()) throw new Error('No "' + name + '" folder inside "' + root.getName() + '".');
-  return it.next();
+/** A sub folder by name (capitals and spaces at the ends don't matter), or null. */
+function findFolder_(parent, name) {
+  const want = name.trim().toUpperCase();
+  const it = parent.getFolders();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getName().trim().toUpperCase() === want) return f;
+  }
+  return null;
+}
+
+/**
+ * The company's folder. Until a JJ ENTERPRISES folder is made, the six folders
+ * sitting directly in the main folder count as JJ Enterprises.
+ */
+function companyFolder_(root, company) {
+  const c = findFolder_(root, company);
+  if (c) return c;
+  if (company === COMPANIES[0] && findFolder_(root, FOLDERS[1])) return root;
+  return null;
 }
 
 function isXlsx_(f) {
@@ -122,9 +156,23 @@ function reply_(obj) {
 function testSetup() {
   const root = DriveApp.getFolderById(ROOT_FOLDER_ID);
   Logger.log('OK: folder "' + root.getName() + '", year "' + yearOf_(root) + '"');
-  FOLDERS.forEach(function (name) {
-    const files = readFolder_(subFolder_(root, name));
-    Logger.log('OK: ' + name + ' has ' + files.length + ' Excel file(s): ' +
-      files.map(function (f) { return f.name; }).join(', '));
+  COMPANIES.forEach(function (company) {
+    const c = companyFolder_(root, company);
+    if (!c) {
+      Logger.log('-- ' + company + ': no folder yet (the app shows it as empty)');
+      return;
+    }
+    Logger.log('== ' + company + (c === root ? ' (the six folders are still directly in "' +
+      root.getName() + '")' : ''));
+    FOLDERS.forEach(function (name) {
+      const f = findFolder_(c, name);
+      if (!f) {
+        Logger.log('   ' + name + ': no folder yet');
+        return;
+      }
+      const files = readFolder_(f);
+      Logger.log('   ' + name + ': ' + files.length + ' Excel file(s): ' +
+        files.map(function (x) { return x.name; }).join(', '));
+    });
   });
 }
